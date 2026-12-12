@@ -1,0 +1,10 @@
+<Project>
+  <!-- Settings shared by the Agents plugin and its tests. The plugin lives beside Meep2, whose SDK it compiles against. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

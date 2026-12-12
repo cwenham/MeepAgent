@@ -1,0 +1,11 @@
+<Project>
+  <!-- Package versions for the plugin repository, kept in one place as Meep does. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The official MCP client, for the Serve.MCP conformance test. The plugin hand-rolls the subset itself. -->
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
+    <PackageVersion Include="TUnit" Version="1.81.10" />
+  </ItemGroup>
+</Project>
