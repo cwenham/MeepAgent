@@ -40,7 +40,7 @@ Listen "https://0.0.0.0:8080/ask/"
 }
 ```
 
-The key is a secret in the vault, named by `secret`. `auth` is `bearer` (the OpenAI default), `x-api-key` (the Anthropic default), `api-key` (Azure) or `none`. `secret` may be `env:NAME` for CI. Endpoints must be `https://`, except `http://` on loopback. `headers` adds a gateway's headers, and a value of `secret:name` comes from the vault.
+The key is a secret in the vault, named by `secret`. Only the connection names it, never the pipeline, so a pipeline can't send one connection's key to another's endpoint; use another connection for another key. `auth` is `bearer` (the OpenAI default), `x-api-key` (the Anthropic default), `api-key` (Azure) or `none`. `secret` may be `env:NAME` for CI, but not one of Meep's own `MEEP_` variables. Endpoints must be `https://`, except `http://` on loopback. `headers` adds a gateway's headers, and a value of `secret:name` comes from the vault.
 
 ```bash
 meep secrets init                 # once
@@ -61,9 +61,8 @@ meep secrets allow deepseek --pipeline newsletter
 | `timeout` | `2m` | The whole answer. |
 | `first-token-timeout` | `30s` | How long before the model must say something. |
 | `deltas` | `false` | Emit a `ModelDelta` for each piece as well as the `ModelReply`. |
-| `secret` | the connection's | Overrides the secret's name, or `env:NAME`. |
 
-`ModelReply` has `Text`, `Model`, `Provider`, `FinishReason` and `Usage` (`Input`, `Output`, `CachedInput`). It implements `IHasText`, so `{msg}` and `Send text="{msg}"` work. The prompt and the answer are `[Untrusted]`: a model can't choose a file or an endpoint with the pipeline's permissions just because it read a web page.
+`ModelReply` has `Text`, `Model`, `Provider`, `FinishReason` and `Usage` (`Input`, `Output`, `CachedInput`). It implements `IHasText`, so `{msg}` and `Send text="{msg}"` work. The prompt and the answer are `[Untrusted]`: a model can't choose a file or an endpoint with the pipeline's permissions just because it read a web page. `Prompt` itself takes untrusted messages, such as a page `Fetch` read or a call to `Serve.MCP`: the connection names the endpoint and key in full, so such a message can start a request but can't choose where it goes or which key it carries. The pipeline must hold `meep.network.send` for the endpoint and `meep.secrets.read` for the key, and the key's allow-list must name the pipeline or `plugin:Meep.Agents`. A key it can't read is an error for that message, not a fault that restarts `Prompt`.
 
 `ModelToolCall` is defined for the tool loop that comes next; `Prompt` doesn't emit it yet.
 

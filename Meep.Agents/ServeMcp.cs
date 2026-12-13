@@ -47,7 +47,9 @@ public sealed class ServeMcp(ServeMcpParameters parameters) : ASource
         var tokenName = string.IsNullOrWhiteSpace(parameters.Token) ? null : parameters.Token.Trim();
         SecretLease? token = null;
         if (tokenName is not null)
-            token = await context.Secrets.GetAsync(tokenName, cancellationToken).ConfigureAwait(false);
+            token = SecretName.TryParse(tokenName, out var secret)
+                ? await context.ReadSecretAsync(secret, message: null, writtenInFull: true, cancellationToken).ConfigureAwait(false)
+                : throw new ArgumentException($"Serve.MCP's token= names \"{tokenName}\", which can't be a secret's name: use letters, digits, ., - and _.");
 
         using var listener = new HttpListener();
         listener.Prefixes.Add(address.AbsoluteUri);

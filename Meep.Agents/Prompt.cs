@@ -14,14 +14,21 @@ namespace Meep.Agents;
 /// the vault, so it never enters a pipeline, a message or an error.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The answer and the prompt are untrusted: a model that read a web page must not be able to choose a file or an
 /// endpoint with the pipeline's permissions. A person's <c>Ask</c>, or a <c>Verify</c> of a credential the answer
 /// carries, is how a pipeline puts permission back below the answer.
+/// </para>
+/// <para>
+/// It takes messages made from text from outside, such as a page Fetch read or a call to Serve.MCP: the endpoint and
+/// the key are named by the connection, which the machine's settings write in full, so a message can trigger a request
+/// but can't choose where it goes or which key it carries (Q372). That's why there's no gate on the whole verb, only
+/// those checks.
+/// </para>
 /// </remarks>
 [Verb("Prompt")]
 [Emits(typeof(ModelReply))]
 [Emits(typeof(ModelDelta), When = "Deltas")]
-[RequiresPermission(MeepPermissions.NetworkSend)]
 [ChecksPermission(MeepPermissions.NetworkSend, "the model endpoint")]
 [ChecksPermission(MeepPermissions.SecretsRead, "the key it sends")]
 [Untrusted]
@@ -79,8 +86,8 @@ public sealed class Prompt(PromptParameters parameters) : AInflection<Message>, 
         var leases = new List<SecretLease>();
         try
         {
-            var (key, secretName) = await KeyAsync(context, profile, leases, cancellationToken).ConfigureAwait(false);
-            var headers = await HeadersAsync(context, profile, leases, cancellationToken).ConfigureAwait(false);
+            var (key, secretName) = await KeyAsync(message, context, profile, leases, cancellationToken).ConfigureAwait(false);
+            var headers = await HeadersAsync(message, context, profile, leases, cancellationToken).ConfigureAwait(false);
             var request = new ModelRequest(parameters.Model ?? profile.Model, prompt, system, parameters.MaxTokens, parameters.Temperature)
             {
                 Headers = headers,
@@ -168,12 +175,21 @@ public sealed class Prompt(PromptParameters parameters) : AInflection<Message>, 
             context.EmitError($"Couldn't reach {profile.DisplayName}: {exception.Message}");
             return;
         }
+        catch (IOException exception)
+        {
+            // The connection broke off while the answer was streaming.
+            context.EmitError($"{profile.DisplayName} stopped answering part-way: {exception.Message}");
+            return;
+        }
 
         context.Emit(new ModelReply(text.ToString(), request.Model, profile.Format, finish, new TokenUsage(usage.Input, usage.Output, usage.CachedInput)));
     }
 
-    // The key, from the vault or, for CI, the environment. The lease stays open until the request has been read.
-    private async ValueTask<(string? Key, string? SecretName)> KeyAsync(
+    // The key, from the vault or, for CI, the environment, as the connection in the machine's settings names it (Q637):
+    // never the pipeline, so a pipeline can't send one connection's key to another's endpoint. The lease stays open
+    // until the request has been read.
+    private static async ValueTask<(string? Key, string? SecretName)> KeyAsync(
+        Message message,
         ModuleContext context,
         ConnectionProfile profile,
         List<SecretLease> leases,
@@ -181,23 +197,33 @@ public sealed class Prompt(PromptParameters parameters) : AInflection<Message>, 
     {
         if (profile.AuthStyle == "none")
             return (null, null);
-        var name = parameters.Secret ?? profile.Secret
-            ?? throw new AgentsSettingsException($"{profile.DisplayName} has no secret for its key. Add secret= to Prompt, or a secret to the connection.");
+        var name = profile.Secret
+            ?? throw new AgentsSettingsException($"{profile.DisplayName} has no secret for its key. Add one to the connection in the Agents settings.");
         if (name.StartsWith("env:", StringComparison.Ordinal))
         {
             var variable = name[4..];
+            if (variable.StartsWith("MEEP_", StringComparison.OrdinalIgnoreCase))
+                throw new AgentsSettingsException($"{profile.DisplayName} names {name}, which is one of Meep's own variables, not a provider's key.");
             var value = Environment.GetEnvironmentVariable(variable);
             return value is { Length: > 0 }
                 ? (value, name)
                 : throw new AgentsSettingsException($"{profile.DisplayName} names {name}, but {variable} isn't set.");
         }
-        var lease = await context.Secrets.GetAsync(name, cancellationToken).ConfigureAwait(false);
+        var lease = await ReadAsync(message, context, profile, name, cancellationToken).ConfigureAwait(false);
         leases.Add(lease);
         return (lease.Text, name);
     }
 
+    // A secret the connection names, read for the message: the settings wrote its name in full, so text from outside
+    // can trigger the read without choosing the secret.
+    private static ValueTask<SecretLease> ReadAsync(Message message, ModuleContext context, ConnectionProfile profile, string name, CancellationToken cancellationToken) =>
+        SecretName.TryParse(name, out var secret)
+            ? context.ReadSecretAsync(secret, message, writtenInFull: true, cancellationToken)
+            : throw new AgentsSettingsException($"{profile.DisplayName} names a secret \"{name}\", which can't be a secret's name: use letters, digits, ., - and _.");
+
     // Extra headers, with a secret:name value read from the vault just before the request.
-    private async ValueTask<IReadOnlyDictionary<string, string>> HeadersAsync(
+    private static async ValueTask<IReadOnlyDictionary<string, string>> HeadersAsync(
+        Message message,
         ModuleContext context,
         ConnectionProfile profile,
         List<SecretLease> leases,
@@ -210,7 +236,7 @@ public sealed class Prompt(PromptParameters parameters) : AInflection<Message>, 
         {
             if (value.StartsWith("secret:", StringComparison.Ordinal))
             {
-                var lease = await context.Secrets.GetAsync(value[7..], cancellationToken).ConfigureAwait(false);
+                var lease = await ReadAsync(message, context, profile, value[7..], cancellationToken).ConfigureAwait(false);
                 leases.Add(lease);
                 headers[name] = lease.Text;
             }
@@ -285,7 +311,4 @@ public sealed record PromptParameters
 
     /// <summary>Whether to emit a <see cref="ModelDelta"/> for each piece as well as the one <see cref="ModelReply"/>.</summary>
     public bool Deltas { get; init; }
-
-    /// <summary>A secret that overrides the connection's, or <c>env:NAME</c> for one in the environment.</summary>
-    public string? Secret { get; init; }
 }

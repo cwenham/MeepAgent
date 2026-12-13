@@ -95,7 +95,7 @@ public static class ModelClient
                     yield return new ModelEvent(null, null, "stop");
                 yield break;
             }
-            using var document = JsonDocument.Parse(sse.Data);
+            using var document = ParseEvent(sse.Data);
             var root = document.RootElement;
             if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
                 yield return new ModelEvent(null, UsageOf(usage), null);
@@ -145,7 +145,7 @@ public static class ModelClient
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await foreach (var sse in Sse.ReadAsync(stream, cancellationToken).ConfigureAwait(false))
         {
-            using var document = JsonDocument.Parse(sse.Data);
+            using var document = ParseEvent(sse.Data);
             var root = document.RootElement;
             var kind = root.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String ? type.GetString() : sse.Name;
             switch (kind)
@@ -222,6 +222,23 @@ public static class ModelClient
             : usage.TryGetProperty("prompt_tokens_details", out var details) && details.TryGetProperty("cached_tokens", out var cachedTokens) && cachedTokens.TryGetInt32(out var promptCached) ? promptCached
             : (int?)null;
         return new ModelUsage(input, output, cached);
+    }
+
+    // One event's data. Anything that isn't JSON is the endpoint's fault, so it's a ModelException the caller reports,
+    // rather than a JsonException that would look like a fault in the verb.
+    private static JsonDocument ParseEvent(string data)
+    {
+        try
+        {
+            return JsonDocument.Parse(data);
+        }
+        catch (JsonException exception)
+        {
+            var shown = data.ReplaceLineEndings(" ").Trim();
+            if (shown.Length > 100)
+                shown = shown[..100] + "…";
+            throw new ModelException($"The model endpoint sent an event that isn't JSON ({exception.Message}): {shown}");
+        }
     }
 
     private static string? ErrorMessage(JsonElement root) =>
