@@ -107,9 +107,11 @@ Serve.MCP "http://127.0.0.1:7301/mcp/" tools="/home/you/meep/tools/lights.json" 
 
 It speaks `initialize` (echoing the client's older protocol version), the 2026-07-28 `server/discover` probe, `ping`, `tools/list` and `tools/call`. It refuses a foreign `Host` header and any browser `Origin`, and it binds loopback `http://` only in v1: put a TLS reverse proxy in front for remote clients. The official `ModelContextProtocol.Core` client is used in the tests. Tool arguments are untrusted; a path or endpoint a tool needs must be written in the pipeline or vouched for by `Verify`.
 
+While it runs, it announces the endpoint with `context.Listening(address, new ListeningService("mcp", token))`. The daemon reports that in `GET /mcp`, with the vault secret's name and never its value, so `meep-mcp pipelines` can discover it.
+
 ## Limits
 
 - One message at a time, in pipeline order, as every Meep module is. Use `Distribute` or several pipelines for concurrency.
 - The secret lease stays open while the answer streams, because the request's headers hold the key. Don't reuse a lease or put `lease.Text` in a field.
 - Prompt text and answers in a `Record` are recorded. A secret is not, because it never enters a message.
-- No tool loop yet: `tools=` and `max-steps=` are not implemented. `meep-mcp` and the gateway follow.
+- No tool loop yet: `tools=` and `max-steps=` are not implemented. `meep-mcp` and the gateway are built; the tool loop follows.

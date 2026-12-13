@@ -44,16 +44,17 @@ public sealed class ServeMcp(ServeMcpParameters parameters) : ASource
         context.DemandEndpoint(MeepPermissions.NetworkListen, null, address.Host, address.Port, writtenInFull: true);
         var tools = McpTools.Load(parameters, context, cancellationToken);
 
+        var tokenName = string.IsNullOrWhiteSpace(parameters.Token) ? null : parameters.Token.Trim();
         SecretLease? token = null;
-        if (!string.IsNullOrWhiteSpace(parameters.Token))
-            token = await context.Secrets.GetAsync(parameters.Token, cancellationToken).ConfigureAwait(false);
+        if (tokenName is not null)
+            token = await context.Secrets.GetAsync(tokenName, cancellationToken).ConfigureAwait(false);
 
         using var listener = new HttpListener();
         listener.Prefixes.Add(address.AbsoluteUri);
         try
         {
             listener.Start();
-            context.Listening(address.AbsoluteUri);
+            context.Listening(address.AbsoluteUri, new ListeningService("mcp", tokenName));
             await AcceptAsync(listener, address, tools, token?.Text, context, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpListenerException exception)

@@ -181,6 +181,11 @@ public class ServeMcpTests
         var url = $"http://127.0.0.1:{TestServer.FreePort()}/mcp/";
         await using var running = await StartAsync(Pipeline(url, folder.Write("tools.json", Tools), " token=\"mcp\""), folder, provider.For);
 
+        var at = running.Pipeline.GetListening().Single();
+        await Assert.That(at.Address).IsEqualTo(url);
+        await Assert.That(at.Service!.Protocol).IsEqualTo("mcp");
+        await Assert.That(at.Service.Token).IsEqualTo("mcp");
+
         var refused = await PostAsync(url, """{"jsonrpc":"2.0","id":1,"method":"ping"}""");
         await Assert.That(refused.Status).IsEqualTo(HttpStatusCode.Unauthorized);
 
@@ -236,6 +241,8 @@ public class ServeMcpTests
     private sealed class Running(Pipeline pipeline, ConcurrentQueue<string> errors) : IAsyncDisposable
     {
         private readonly Task _running = pipeline.RunAsync();
+
+        public Pipeline Pipeline => pipeline;
 
         public async Task WaitUntilUpAsync()
         {
