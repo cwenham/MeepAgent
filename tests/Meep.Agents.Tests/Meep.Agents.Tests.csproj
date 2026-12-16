@@ -11,12 +11,12 @@
     <ProjectReference Include="..\..\Meep.Agents.Core\Meep.Agents.Core.csproj" />
     <ProjectReference Include="..\..\Meep.Agents\Meep.Agents.csproj" />
     <!-- The plugin's tests use the engine next door; the plugin itself only references the SDK. -->
-    <ProjectReference Include="..\..\..\Meep2\src\Meep2.SDK\Meep2.SDK.csproj" />
-    <ProjectReference Include="..\..\..\Meep2\src\Meep2.Shared\Meep2.Shared.csproj" />
-    <ProjectReference Include="..\..\..\Meep2\src\Meep2.Security\Meep2.Security.csproj" />
-    <ProjectReference Include="..\..\..\Meep2\src\Meep2.Secrets\Meep2.Secrets.csproj" />
-    <ProjectReference Include="..\..\..\Meep2\src\Meep2.Runtime\Meep2.Runtime.csproj" />
-    <ProjectReference Include="..\..\..\Meep2\src\Meep2.Meeplang\Meep2.Meeplang.csproj" />
-    <ProjectReference Include="..\..\..\Meep2\src\Meep2.Modules\Meep2.Modules.csproj" />
+    <ProjectReference Include="$(Meep2Root)src\Meep2.SDK\Meep2.SDK.csproj" />
+    <ProjectReference Include="$(Meep2Root)src\Meep2.Shared\Meep2.Shared.csproj" />
+    <ProjectReference Include="$(Meep2Root)src\Meep2.Security\Meep2.Security.csproj" />
+    <ProjectReference Include="$(Meep2Root)src\Meep2.Secrets\Meep2.Secrets.csproj" />
+    <ProjectReference Include="$(Meep2Root)src\Meep2.Runtime\Meep2.Runtime.csproj" />
+    <ProjectReference Include="$(Meep2Root)src\Meep2.Meeplang\Meep2.Meeplang.csproj" />
+    <ProjectReference Include="$(Meep2Root)src\Meep2.Modules\Meep2.Modules.csproj" />
   </ItemGroup>
 </Project>

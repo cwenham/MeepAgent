@@ -6,5 +6,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The repository uses SHA-256 object names, which SourceLink can't read yet, so it doesn't ask Git. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <!-- The Meep2 checkout to build against: the sibling folder unless -p:Meep2Root= names another, such as a worktree. -->
+    <Meep2Root Condition="'$(Meep2Root)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'Meep2'))</Meep2Root>
+    <Meep2Root>$([MSBuild]::EnsureTrailingSlash('$(Meep2Root)'))</Meep2Root>
   </PropertyGroup>
 </Project>

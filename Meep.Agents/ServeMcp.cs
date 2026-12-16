@@ -23,8 +23,9 @@ namespace Meep.Agents;
 /// </para>
 /// <para>
 /// The arguments are untrusted: they can't choose a file or an endpoint with the pipeline's permissions. The server
-/// binds loopback only, refuses browser <c>Origin</c> headers and a <c>Host</c> that isn't its own, and can require a
-/// bearer token from the vault. TLS and remote clients are a reverse proxy's job in v1.
+/// binds loopback only, refuses browser <c>Origin</c> headers and a <c>Host</c> that isn't its own, and requires a
+/// bearer token from the vault unless <c>token="none"</c> says not to (Q678), since loopback isn't authentication: any
+/// process on the machine can reach it. TLS and remote clients are a reverse proxy's job in v1.
 /// </para>
 /// </remarks>
 [Verb("Serve", Inflection = "MCP")]
@@ -44,12 +45,11 @@ public sealed class ServeMcp(ServeMcpParameters parameters) : ASource
         context.DemandEndpoint(MeepPermissions.NetworkListen, null, address.Host, address.Port, writtenInFull: true);
         var tools = McpTools.Load(parameters, context, cancellationToken);
 
-        var tokenName = string.IsNullOrWhiteSpace(parameters.Token) ? null : parameters.Token.Trim();
+        // token="none" serves with no token, on purpose (Q678); otherwise it's a vault secret, read before listening.
+        var tokenName = parameters.Token.Trim() is var named && named == ServeMcpParameters.NoToken ? null : named;
         SecretLease? token = null;
         if (tokenName is not null)
-            token = SecretName.TryParse(tokenName, out var secret)
-                ? await context.ReadSecretAsync(secret, message: null, writtenInFull: true, cancellationToken).ConfigureAwait(false)
-                : throw new ArgumentException($"Serve.MCP's token= names \"{tokenName}\", which can't be a secret's name: use letters, digits, ., - and _.");
+            token = await context.ReadSecretAsync(new SecretName(tokenName), message: null, writtenInFull: true, cancellationToken).ConfigureAwait(false);
 
         using var listener = new HttpListener();
         listener.Prefixes.Add(address.AbsoluteUri);
@@ -524,8 +524,11 @@ public sealed class ServeMcp(ServeMcpParameters parameters) : ASource
 }
 
 /// <summary>Parameters for <see cref="ServeMcp"/>.</summary>
-public sealed record ServeMcpParameters
+public sealed record ServeMcpParameters : ICheckedParameters
 {
+    /// <summary>The <c>token=</c> that serves with no token.</summary>
+    public const string NoToken = "none";
+
     /// <summary>The loopback address to listen on, such as <c>http://127.0.0.1:7301/mcp/</c>.</summary>
     [Positional]
     public required string Url { get; init; }
@@ -536,8 +539,17 @@ public sealed record ServeMcpParameters
     /// <summary>An absolute folder that a relative <c>tools=</c> path is under, since relative paths follow the working folder (Q647).</summary>
     public string? Root { get; init; }
 
-    /// <summary>The vault secret to require as a bearer token; no token when unset.</summary>
-    public string? Token { get; init; }
+    /// <summary>
+    /// The vault secret a client must present as a bearer token, or <c>none</c> to serve with no token, which anything
+    /// on this machine could then call (Q678).
+    /// </summary>
+    public required string Token
+    {
+        get;
+        init => field = value?.Trim() is { Length: > 0 } token && (token == NoToken || SecretName.TryParse(token, out _))
+            ? token
+            : throw new ArgumentException($"token= names \"{value}\", which can't be a secret's name: use letters, digits, ., - and _, or \"none\" for no token.");
+    }
 
     /// <summary>How long a tool call may wait for the pipeline's answer; 30 seconds unless set.</summary>
     public TimeSpan Timeout
@@ -566,4 +578,14 @@ public sealed record ServeMcpParameters
         get;
         init => field = !string.IsNullOrWhiteSpace(value) ? value : throw new ArgumentException("It can't be empty.", nameof(Name));
     } = "Meep";
+
+    /// <inheritdoc/>
+    public string? WhyNot() => null;
+
+    /// <inheritdoc/>
+    public IEnumerable<string> Warnings()
+    {
+        if (Token == NoToken)
+            yield return "Serve.MCP token=\"none\" serves with no token, so anything on this machine can call these tools. Name a vault secret with token= to require one.";
+    }
 }

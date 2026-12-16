@@ -39,7 +39,7 @@ public class ServeMcpTests
         ]
         """;
 
-    private static string Pipeline(string url, string tools, string token = "") => $$"""
+    private static string Pipeline(string url, string tools, string token = " token=\"none\"") => $$"""
         Serve.MCP "{{url}}" tools="{{tools}}" timeout=750ms{{token}}
             Where msg.Name == "echo"
                 Send text="hello {msg.room}"
@@ -94,7 +94,7 @@ public class ServeMcpTests
     {
         using var folder = new TemporaryFolder();
         var url = $"http://127.0.0.1:{TestServer.FreePort()}/mcp/";
-        await using var running = await StartAsync($$"""Serve.MCP "{{url}}" tools="json:[]" timeout=750ms""", folder);
+        await using var running = await StartAsync($$"""Serve.MCP "{{url}}" tools="json:[]" timeout=750ms token="none" """, folder);
 
         var list = await RpcAsync(url, 1, "tools/list", new { });
         using var document = JsonDocument.Parse(list);
@@ -194,7 +194,29 @@ public class ServeMcpTests
         await Assert.That(accepted.Body).Contains("\"result\":{}");
     }
 
-    private static async Task<Running> StartAsync(string text, TemporaryFolder folder, Func<string, string?, ISecretStore>? secrets = null)
+    [Test]
+    public async Task A_token_must_be_named_or_refused_out_loud()
+    {
+        // Q678: loopback isn't authentication, so a server with no token says so with token="none".
+        var registry = new ModuleRegistry().AddAssembly(CoreModules.Assembly).AddPlugin("Agents", typeof(ServeMcp).Assembly);
+        var options = new PipelineOptions { Credential = PipelineCredential.Owner("a test built it") };
+
+        var missing = new PipelineLoader(registry).Load(Script.Parse("""Serve.MCP "http://127.0.0.1:7399/mcp/" tools="json:[]" """, "serve.meep"), options);
+        await Assert.That(missing.Pipeline).IsNull();
+        await Assert.That(string.Join("\n", missing.Diagnostics)).Contains("token");
+
+        var none = new PipelineLoader(registry).Load(Script.Parse("""Serve.MCP "http://127.0.0.1:7399/mcp/" tools="json:[]" token="none" """, "serve.meep"), options);
+        await using (none.Pipeline)
+        {
+            await Assert.That(none.Pipeline).IsNotNull();
+            await Assert.That(string.Join("\n", none.Diagnostics)).Contains("anything on this machine can call these tools");
+        }
+
+        var bad = new PipelineLoader(registry).Load(Script.Parse("""Serve.MCP "http://127.0.0.1:7399/mcp/" tools="json:[]" token="no spaces" """, "serve.meep"), options);
+        await Assert.That(bad.Pipeline).IsNull();
+    }
+
+    private static async Task<Running> StartAsync(string text, TemporaryFolder folder, Func<SecretAsker, ISecretStore>? secrets = null)
     {
         var registry = new ModuleRegistry()
             .AddAssembly(CoreModules.Assembly)

@@ -62,7 +62,7 @@ meep secrets allow deepseek --pipeline newsletter
 | `first-token-timeout` | `30s` | How long before the model must say something. |
 | `deltas` | `false` | Emit a `ModelDelta` for each piece as well as the `ModelReply`. |
 
-`ModelReply` has `Text`, `Model`, `Provider`, `FinishReason` and `Usage` (`Input`, `Output`, `CachedInput`). It implements `IHasText`, so `{msg}` and `Send text="{msg}"` work. The prompt and the answer are `[Untrusted]`: a model can't choose a file or an endpoint with the pipeline's permissions just because it read a web page. `Prompt` itself takes untrusted messages, such as a page `Fetch` read or a call to `Serve.MCP`: the connection names the endpoint and key in full, so such a message can start a request but can't choose where it goes or which key it carries. The pipeline must hold `meep.network.send` for the endpoint and `meep.secrets.read` for the key, and the key's allow-list must name the pipeline or `plugin:Meep.Agents`. A key it can't read is an error for that message, not a fault that restarts `Prompt`.
+`ModelReply` has `Text`, `Model`, `Provider`, `FinishReason` and `Usage` (`Input`, `Output`, `CachedInput`). It implements `IHasText`, so `{msg}` and `Send text="{msg}"` work. The prompt and the answer are `[Untrusted]`: a model can't choose a file or an endpoint with the pipeline's permissions just because it read a web page. `Prompt` itself takes untrusted messages, such as a page `Fetch` read or a call to `Serve.MCP`: the connection names the endpoint and key in full, so such a message can start a request but can't choose where it goes or which key it carries. The pipeline must hold `meep.network.send` for the endpoint and `meep.secrets.read` for the key, and the key's allow-list must name the pipeline (`meep secrets allow deepseek --pipeline newsletter`, with `--by <key>` for one signed by someone else) or `plugin:Meep.Agents`, which matches only a copy of the plugin signed by a key you trust. A key it can't read is an error for that message, not a fault that restarts `Prompt`.
 
 `ModelToolCall` is defined for the tool loop that comes next; `Prompt` doesn't emit it yet.
 
@@ -91,6 +91,8 @@ Serve.MCP "http://127.0.0.1:7301/mcp/" tools="/home/you/meep/tools/lights.json" 
         Send text="turned on {msg.room}"
 ```
 
+`token=` is required: loopback isn't authentication, since any process on the machine can reach the port. `token="none"` serves without one, on purpose, and the loader warns that anything on this machine can call the tools.
+
 `msg.Name` is the tool and `msg.room` is an argument. `Send status=403` answers with an MCP result whose `isError` is true; a call nothing answers becomes a JSON-RPC `-32000` error when it leaves the pipeline.
 
 | Parameter | Default | What it does |
@@ -98,7 +100,7 @@ Serve.MCP "http://127.0.0.1:7301/mcp/" tools="/home/you/meep/tools/lights.json" 
 | `url` | required, positional | A loopback `http://` address; the path ends in `/`. |
 | `tools` | required | An absolute file path, a path under `root=`, or `json:` with the array inline. |
 | `root` | none | An absolute folder for a relative `tools=` path. |
-| `token` | none | A vault secret to require as a bearer token. |
+| `token` | required | A vault secret a client must present as a bearer token, or `"none"` for no token, which the loader warns about. |
 | `timeout` | `30s` | How long a call waits for the pipeline's answer. |
 | `max-in-flight` | `32` | Calls accepted at once; more get 429. |
 | `max-request-bytes` | `1 MiB` | The largest request accepted. |
@@ -106,7 +108,7 @@ Serve.MCP "http://127.0.0.1:7301/mcp/" tools="/home/you/meep/tools/lights.json" 
 
 It speaks `initialize` (echoing the client's older protocol version), the 2026-07-28 `server/discover` probe, `ping`, `tools/list` and `tools/call`. It refuses a foreign `Host` header and any browser `Origin`, and it binds loopback `http://` only in v1: put a TLS reverse proxy in front for remote clients. The official `ModelContextProtocol.Core` client is used in the tests. Tool arguments are untrusted; a path or endpoint a tool needs must be written in the pipeline or vouched for by `Verify`.
 
-While it runs, it announces the endpoint with `context.Listening(address, new ListeningService("mcp", token))`. The daemon reports that in `GET /mcp`, with the vault secret's name and never its value, so `meep-mcp pipelines` can discover it.
+While it runs, it announces the endpoint with `context.Listening(address, new ListeningService("mcp", token))`. The daemon reports that in `GET /mcp`, with the vault secret's name and never its value, so `meep-mcp pipelines` can discover it. The runtime keeps the token's name only because `Serve.MCP` read that secret first: a module can't announce a token it couldn't read, so the gateway never sends one pipeline's token to another.
 
 ## Limits
 

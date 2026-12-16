@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The host provides the SDK, so it isn't copied beside the plugin. The engine is a sibling checkout of Meep2. -->
-    <ProjectReference Include="..\..\Meep2\src\Meep2.SDK\Meep2.SDK.csproj" Private="false" PrivateAssets="all" />
+    <ProjectReference Include="$(Meep2Root)src\Meep2.SDK\Meep2.SDK.csproj" Private="false" PrivateAssets="all" />
     <ProjectReference Include="..\Meep.Agents.Core\Meep.Agents.Core.csproj" />
   </ItemGroup>
 </Project>
